@@ -5,6 +5,9 @@
 *.pcap
 *.pcapng
 captures/
+streams/
+cab/
+fw/
 tools/extract_firmware
 .DS_Store
 __pycache__/

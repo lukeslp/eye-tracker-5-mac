@@ -189,9 +189,12 @@ function extractTrailer(servicePath, blobPath, outPath) {
   if (at < 0) throw new Error('blob not found inside the service binary');
   if (svc.indexOf(blob, at + 1) >= 0) throw new Error('blob found more than once; refusing to guess');
   const t = svc.subarray(at + blob.length, at + blob.length + 8);
+  if (t.length !== 8) throw new Error(`trailer must be 8 bytes, got ${t.length}`);
   if (t.readUInt32LE(4) !== blob.length) throw new Error(`bytes after the blob don't end in its length (${hex(t)})`);
-  const hdr = svc.subarray(at - 24, at);
-  console.log(`blob at 0x${at.toString(16)}, header before it ${headerFor(blob).equals(hdr) ? 'matches' : 'DOES NOT match'}`);
+  if (at < 24 || !headerFor(blob).equals(svc.subarray(at - 24, at))) {
+    throw new Error('header before the blob does not match');
+  }
+  console.log(`blob at 0x${at.toString(16)}, header before it matches`);
   console.log(`trailer: ${hex(t)}`);
   writeFileSync(outPath, t);
   console.log(`wrote ${outPath}`);
@@ -211,7 +214,10 @@ async function main() {
   const [cmd, path] = process.argv.slice(2);
   const headerPath = process.argv[4], trailerPath = process.argv[5];
   if (cmd === 'trailer' && path && headerPath && trailerPath) { extractTrailer(path, headerPath, trailerPath); return; }
-  if (cmd === 'check' && path) { check(path, headerPath); return; }
+  if (cmd === 'check' && path) {
+    if (!check(path, headerPath).match) throw new Error('blob validation failed: a matching stored header is required');
+    return;
+  }
   if (cmd === 'status') {
     const dev = openFbl();
     try { dev.interface(0).claim(); await getStatus(dev); } finally { dev.close(); }

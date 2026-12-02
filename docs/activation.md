@@ -10,7 +10,7 @@ Nine uploads from macOS failed on October 19. Each time the tracker took every c
 
 On November 2, Windows activated it with Tobii Experience 4.183.0.30025 while USBPcap recorded the exchange. The recording shows the difference: Windows sends the firmware followed by an **8-byte trailer** (`d2 68 23 eb 94 be 12 00`) and announces 1,228,444 bytes. My flasher sent the 1,228,436-byte image alone. DFU status 9 is `errNOTDONE`, "the device doesn't think it has all the data yet."
 
-Activation happens once. After about five hours unplugged, the tracker came back directly as `2104:0313` with no new upload in Tobii's log. After that, macOS reads it without Tobii's software.
+Activation persisted in my tests. After about five hours unplugged, the tracker came back directly as `2104:0313` with no new upload in Tobii's log. After Windows activation, macOS received samples without Tobii's software, but all reported "no eyes found". Calibrated gaze and successful activation from macOS remain unverified.
 
 ## The fix
 
@@ -33,12 +33,12 @@ On the Mac the tracker worked through a monitor's built-in hub (USB4 link → Fr
 ## Where the firmware comes from
 
 - Installer: `Tobii.EyeTracker5.Offline.Installer_4.183.0.30025.msi` (142 MB, April 2023), from Tobii's getting-started page (files.update.tech.tobii.com). Its SHA-256 starts with `ac52312d`. Windows Update ships the same build for the ET5.
-- The image is embedded in the `platformservice` binary inside the MSI's cabinet. tobiifree's `extract_firmware` finds two `caar` archives tagged `t2srv:02a1a6a977`.
-- Inside `platformservice` the 1,228,436-byte image sits between a 24-byte DNLOAD header and an 8-byte trailer. tobiifree's extractor keeps the header and the image and **drops the trailer**.
+- The image is embedded in the `platformservice` binary inside the MSI's cabinet. The external extractor at tobiifree revision `88285ec845a2c8a7c9ac1b303e573d2d0505a987` scans CAI containers and lists their inner `caar` entries. Its build and run commands are in the [README](../README.md#using-the-flasher).
+- Inside `platformservice` the 1,228,436-byte image sits between a 24-byte DNLOAD header and an 8-byte trailer. That upstream extractor writes whole CAI containers, not the separate image and header required by the flasher. Preparing those files remains a manual step; the image used in the Mac attempts omitted the trailer.
 - Header: magic `0x5a6b22f3`, 12 zero bytes, the image's CRC-32 (`0x4edf3347`), then its length (`0x0012be94` = 1,228,436). It matches the header Windows sent.
 - Trailer: a 32-bit value `0xeb2368d2`, then the length again (`0x0012be94`). The first word isn't a common checksum of the image, so the flasher copies the trailer from your own copy of Tobii's file instead of computing it.
 
-The firmware is Tobii's and signed. Uploading it to a tracker you own is fine; committing, publishing or shipping it is not. Every tool here reads it from your own copy of the installer.
+The firmware is Tobii's and signed. Every tool here reads it from your own copy of the installer; I don't include or redistribute it. Consult the Tobii Experience license agreement supplied with that installer for the terms governing its use.
 
 ## The Mac attempts (October 19)
 
@@ -133,4 +133,4 @@ On November 3 I plugged it straight into one Mac's USB 2 port, no hub, and it ca
 
 The open drivers, their licenses and what each handles are in [driver-survey.md](driver-survey.md).
 
-Tobii licenses the ET5 for **interactive use only**. Steering games and pointers with gaze is fine. Storing gaze data, for example to score another tracker against it, needs Tobii's analytical license. A live side-by-side comparison that stores nothing stays within the terms.
+Consult the Tobii Experience license agreement supplied with the installer and the terms supplied with your Eye Tracker 5 for interactive and analytical use. I haven't verified whether benchmarking or live side-by-side comparisons are permitted. Not storing gaze data doesn't establish permission; check the applicable agreements or ask Tobii before using it that way.

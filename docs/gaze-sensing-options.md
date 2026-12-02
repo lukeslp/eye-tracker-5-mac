@@ -2,20 +2,22 @@
 
 November 2, 2026. Notes for setting up gaze input on a desktop Mac.
 
+These are capabilities described by the sources below, not verified gaze results from this project. My macOS tests after Windows activation received about 33 samples per second, all reporting "no eyes found". Calibrated gaze and activation from macOS remain unverified.
+
 ## Short answer
 
 The Eye Tracker 5 on its own tells you where you're looking on the screen, about 33 times a second, plus where each eye is in 3D, pupil size and whether each eye is present. It works in the dark because it lights your eyes with its own infrared. It only covers the screen it's mounted on, inside a seating box roughly 45 to 95 cm away, and Tobii publishes no accuracy figure for it.
 
 An RGB camera sees what the tracker can't: the whole face (expressions, mouth, blinks as gestures), full head rotation, people outside the tracker's box, and gaze that isn't tied to one screen. As a gaze sensor it's clearly worse, usually 2 to 5 degrees of error against roughly 1 degree for good infrared trackers. It also wants decent, steady light.
 
-So I'd use both. The ET5 points; the camera handles face and gestures, and fills in roughly when the ET5 loses you. Running both live also lets you check a webcam gaze model against the ET5 in real time. Storing ET5 gaze data needs Tobii's analytical license; a live comparison that stores nothing is fine.
+So I'd try both after verifying calibration. The ET5 could point; the camera could handle face and gestures, and fill in roughly when the ET5 loses you. Before comparing a webcam gaze model against the ET5, consult the Tobii Experience license agreement supplied with the installer and the terms supplied with your Eye Tracker 5. I haven't verified permission for benchmarking or live comparisons; not storing data doesn't establish that permission.
 
 ## Suggested setup
 
 1. Mount and calibrate the ET5 first; it's the pointer.
 2. Add one external RGB camera (or an iPhone via Continuity Camera) centered above or just below the screen, for face, expressions, head pose and a coarse gaze fallback.
 3. Light the face evenly from the front if the camera matters; the ET5 doesn't care.
-4. If you want a webcam gaze model, compare it live against the ET5 without storing ET5 data.
+4. If you want to compare a webcam gaze model against the ET5, confirm that the applicable Tobii terms permit the comparison first.
 
 ## What the ET5 gives on its own
 

@@ -11,18 +11,18 @@ This repo covers the Mac side: doing that first step without Windows, and using 
 | | |
 |---|---|
 | Activation on Windows | Works (Tobii Experience 4.183.0.30025) |
-| Activation from macOS | The flasher now sends the upload the way Windows does. It needs a tracker still in its bootloader to try it on |
-| Gaze on macOS after activation | Streams through tobiifree; calibration in progress |
+| Activation from macOS | The flasher includes the trailer seen in the Windows upload. Successful Mac activation remains unverified; it needs a tracker still in its bootloader to test |
+| Gaze on macOS after activation | About 33 samples per second through tobiifree, all reporting "no eyes found". Calibrated gaze remains unverified |
 
 Got a never-activated Eye Tracker 5 and a Mac? Run the flasher and open an issue with the output, whichever way it goes.
 
 ## What I found
 
-The Mac uploads were 8 bytes short. Windows sends the firmware image plus an 8-byte trailer and announces the longer length. Without it, the bootloader rejected every Mac upload at the last step with `errNOTDONE`, which is what a short upload looks like. The trailer sits right after the image inside Tobii's own service binary, and tobiifree's extractor drops it.
+The Mac uploads were 8 bytes short. Windows sends the firmware image plus an 8-byte trailer and announces the longer length. Without it, the bootloader rejected every Mac upload at the last step with `errNOTDONE`, consistent with an incomplete upload. The trailer sits right after the image inside Tobii's own service binary. The image used in the failed Mac attempts omitted it; whether adding it makes activation succeed is still unverified.
 
 Activation happens once. The firmware survives power loss: after hours unplugged, the tracker came back ready with no new upload.
 
-After that, macOS doesn't need Tobii's software at all. Through [tobiifree](https://github.com/Aetherall/tobiifree) under Node, the tracker streams about 33 gaze samples a second.
+After Windows activation, macOS read about 33 samples a second through [tobiifree](https://github.com/Aetherall/tobiifree) under Node without Tobii's software. Every measured sample reported "no eyes found"; I haven't verified calibrated gaze coordinates.
 
 The packet-by-packet comparison is in [docs/activation.md](docs/activation.md).
 
@@ -42,7 +42,7 @@ The packet-by-packet comparison is in [docs/activation.md](docs/activation.md).
 
 ## Using the flasher
 
-You need Node 20.15 or newer (for `zlib.crc32`), a tracker in its bootloader (`2104:0102`), and your own copy of Tobii's offline installer, `Tobii.EyeTracker5.Offline.Installer_4.183.0.30025.msi`, from Tobii's getting-started page. The firmware is Tobii's, so keep it out of any repository.
+You need Node 20.15 or newer (for `zlib.crc32`), Python 3, a C compiler for the external extractor, a tracker in its bootloader (`2104:0102`), and your own copy of Tobii's offline installer, `Tobii.EyeTracker5.Offline.Installer_4.183.0.30025.msi`, from Tobii's getting-started page. The firmware is Tobii's, so keep it out of any repository. The extraction directories `streams/`, `cab/` and `fw/` are ignored, including extensionless files such as `cab/platformservice`.
 
 1. Install the USB package:
 
@@ -57,7 +57,17 @@ You need Node 20.15 or newer (for `zlib.crc32`), a tracker in its bootloader (`2
    python3 -I tools/cab-extract.py streams/drivers.cab cab/ platformservice
    ```
 
-3. Extract the firmware image and its header with tobiifree's `assets/extract_firmware.c` (any C compiler will build it). For this installer the image is 1,228,436 bytes.
+3. Build and run the external extractor from an existing checkout of [Aetherall/tobiifree at revision `88285ec845a2c8a7c9ac1b303e573d2d0505a987`](https://github.com/Aetherall/tobiifree/tree/88285ec845a2c8a7c9ac1b303e573d2d0505a987). Set `TOBIIFREE` to that checkout's path:
+
+   ```bash
+   TOBIIFREE=../tobiifree
+   git -C "$TOBIIFREE" rev-parse HEAD
+   cc -std=c11 -O2 -o tools/extract_firmware "$TOBIIFREE/assets/extract_firmware.c"
+   mkdir -p fw
+   tools/extract_firmware cab/platformservice fw/containers
+   ```
+
+   This revision writes `cai_<index>_<version>.bin` containers and `manifest.txt`. It does **not** produce the flasher-ready `fw/et5-blob.bin` and `fw/et5-header.bin`. Preparing those files remains a manual step not documented here. For this installer, the required image is 1,228,436 bytes starting with the `caar` magic; its 24-byte header immediately precedes it in `platformservice`. Renaming a CAI container won't make it a valid image. The remaining commands assume those two files have been prepared.
 
 4. Copy the trailer and check the image against its header:
 
@@ -75,17 +85,26 @@ You need Node 20.15 or newer (for `zlib.crc32`), a tracker in its bootloader (`2
    node tools/et5-flash.mjs flash fw/et5-blob.bin fw/et5-header.bin fw/et5-trailer.bin
    ```
 
-If it works, the tracker drops off the bus and comes back as `2104:0313`. Every failed attempt so far left the tracker sitting in its bootloader, unharmed. That's not a promise. Flash at your own risk.
+If it works, the tracker drops off the bus and comes back as `2104:0313`. Every failed attempt so far left the tracker sitting in its bootloader, unharmed. That's not a promise. I haven't verified a way to return an activated tracker to its bootloader. Flash at your own risk.
 
 ## Reading gaze
 
-Once the tracker shows up as `2104:0313`, any driver in the survey can read it. I use tobiifree's TypeScript SDK under Node, which runs on macOS with the `usb` package and no kernel extension. Set the display area to your screen's size in millimeters and calibrate before you trust the coordinates.
+Once the tracker shows up as `2104:0313`, the drivers in the survey provide options for reading it. I tested tobiifree's TypeScript SDK under Node, which runs on macOS with the `usb` package and no kernel extension. All measured samples reported "no eyes found". Set the display area to your screen's size in millimeters and calibrate before testing coordinates; I haven't verified that step. This repository doesn't include the gaze helper used for those measurements.
+
+## Offline checks
+
+```bash
+node --check tools/et5-flash.mjs
+node --test tests/et5-flash.test.mjs
+```
+
+The tests use synthetic firmware bytes and a USB stub; they don't exercise a tracker or the Windows registry.
 
 ## Licenses and terms
 
 - The code is GPL-3.0 ([LICENSE](LICENSE)) because `tools/et5-flash.mjs` and the probes port tobiifree's GPL-3.0 `flash_firmware.c`. The Python tools are mine and could be relicensed on request.
 - Tobii's firmware and installer aren't included and mustn't be redistributed. The `.gitignore` keeps images, installers and captures out of git.
-- Tobii licenses the Eye Tracker 5 for interactive use. Storing gaze data needs Tobii's analytical license.
+- Consult the Tobii Experience license agreement supplied with the installer and the terms supplied with your Eye Tracker 5 for interactive and analytical use. I haven't verified permission for benchmarking or live comparisons; not storing data doesn't establish that permission.
 - Everything here comes from public material: Tobii's downloadable installer, USB captures of my own tracker, and the open-source projects credited below. It doesn't use Tobii's source code, internal documentation or other non-public information.
 - Tobii, Eye Tracker 5 and Tobii Experience belong to Tobii AB. This project isn't affiliated with or endorsed by Tobii.
 
