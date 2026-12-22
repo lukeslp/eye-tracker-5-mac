@@ -1,6 +1,6 @@
 # Activating the Eye Tracker 5, and why the Mac upload failed
 
-October 18 to November 2, 2026.
+October 18 to November 2, 2026. Updated December 22 with the first activation from a Mac.
 
 ## Summary
 
@@ -9,6 +9,8 @@ A new Tobii Eye Tracker 5 (ET5) ships in its **bootloader** (USB `2104:0102`, pr
 Nine uploads from macOS failed on October 19. Each time the tracker took every chunk, then refused the final "manifest" step with DFU status 9 and dropped back to its bootloader, unharmed.
 
 On November 2, Windows activated it with Tobii Experience 4.183.0.30025 while USBPcap recorded the exchange. The recording shows the difference: Windows sends the firmware followed by an **8-byte trailer** (`d2 68 23 eb 94 be 12 00`) and announces 1,228,444 bytes. My flasher sent the 1,228,436-byte image alone. DFU status 9 is `errNOTDONE`, "the device doesn't think it has all the data yet."
+
+On December 10, maschwenk ran the corrected flasher on a brand-new tracker and it activated from the Mac, with no Windows PC. See [The first activation from a Mac](#the-first-activation-from-a-mac-december-10).
 
 Activation happens once. After about five hours unplugged, the tracker came back directly as `2104:0313` with no new upload in Tobii's log. After that, macOS reads it without Tobii's software.
 
@@ -99,19 +101,33 @@ Times are seconds from the first packet. Everything is on device address 2.
 
 | Step | Windows | Original flasher | Matters? |
 |---|---|---|---|
-| Upload length announced | 1,228,444 | 1,228,436 | **Yes, most likely the cause** |
+| Upload length announced | 1,228,444 | 1,228,436 | **Yes, the cause** |
 | Bulk payload | image + 8-byte trailer | image only | **Yes** |
 | Status requests' wIndex | 0 | 1 by default, 0 tried | Probably not; the device answered both |
-| Vendor `0x30` query before DFU | yes | no | Unknown; likely informational |
+| Vendor `0x30` query before DFU | yes | no | No; a Mac upload worked without it |
 | Recovery from the leftover `dfuERROR` | CLRSTATUS + ABORT | same | No |
 | Header | identical | identical | No |
 | Chunking | 4,095 B on `0x04` | same | No |
 | Passes | one | one, or a second if the first only "stores" | No |
 | Manifest polling | every 0.5 s | every 0.7 s | No |
 | Commit | `0x10` wValue 4 | same | No |
-| USB reset and `clearHalt` before the upload | none seen (a reset wouldn't show in this capture) | yes by default | Probably not |
+| USB reset and `clearHalt` before the upload | none seen (a reset wouldn't show in this capture) | yes by default | No; a Mac upload worked with both on |
 
 A manifest step that fails on the first poll with `errNOTDONE` is what a device does when it counted fewer bytes than the header promised. The bootloader seems to treat the trailer as part of the payload and to expect it before it verifies the image.
+
+## The first activation from a Mac (December 10)
+
+Reported by maschwenk in [issue #2](https://github.com/lukeslp/eye-tracker-5-mac/issues/2), with the full output. I haven't repeated it, because my own tracker was already activated on Windows.
+
+- **Setup:** macOS 26.6.2 on Apple silicon, Node 26.14.0, `usb` 2.19.1, the tracker behind the USB 2 hub in a CalDigit TS4 dock. Same installer, image and trailer as above.
+- **Before:** `2104:0102` with the same leftover `dfuERROR` and status `0x27` that Windows saw.
+- **Upload:** 1,228,444 bytes in 300 chunks, with the flasher's defaults: USB reset and `clearHalt` on, `wIndex` 0, no `0x30` query.
+- **After:** `dfuDNBUSY`, then `dfuMANIFEST` in about 3 seconds. The commit ended in `LIBUSB_TRANSFER_ERROR`, which is expected as the device drops off the bus, and it came back as `2104:0313`.
+- **Gaze:** tobiifree's SDK then streamed about 33 samples a second and accepted a display area the full width of a 45-inch ultrawide.
+
+Attempts 2 to 8 had already tried `wIndex` 0 without the trailer and failed, so the trailer is what made the difference.
+
+tobiifree's extractor wrote two containers for this installer, 1,209,172 and 45,665 bytes, and `check` rejected both. The full image follows the 24-byte header at offset `0x118a980` in `platformservice`. The header's magic, `f3 22 6b 5a`, appears twice more inside the image, in front of 7,772 and 1,209,148 bytes. The first and largest match is the right one.
 
 ## macOS after activation
 
@@ -123,8 +139,6 @@ On November 3 I plugged it straight into one Mac's USB 2 port, no hub, and it ca
 
 ## Still unknown
 
-- Whether the trailer alone makes a Mac upload succeed.
-- Whether the bootloader needs the `0x30` query before an upload.
 - Whether an activated tracker can be safely returned to its bootloader to retest.
 - What the counting bytes during `dfuDNBUSY` and the `90 12` during `dfuMANIFEST` mean. They look like progress.
 - Whether the "Hello" video interface works on macOS. Gaze doesn't need it.

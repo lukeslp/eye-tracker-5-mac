@@ -11,14 +11,14 @@ This repo covers the Mac side: doing that first step without Windows, and using 
 | | |
 |---|---|
 | Activation on Windows | Works (Tobii Experience 4.183.0.30025) |
-| Activation from macOS | The flasher now sends the upload the way Windows does. It needs a tracker still in its bootloader to try it on |
+| Activation from macOS | Works. On December 10, 2026, maschwenk activated a brand-new tracker from a Mac, with no Windows PC ([issue #2](https://github.com/lukeslp/eye-tracker-5-mac/issues/2)). One tracker so far |
 | Gaze on macOS after activation | Streams through tobiifree; calibration in progress |
 
-Got a never-activated Eye Tracker 5 and a Mac? Run the flasher and open an issue with the output, whichever way it goes.
+Got a never-activated Eye Tracker 5 and a Mac? One success isn't many, so please run the flasher and open an issue with the output, whichever way it goes.
 
 ## What I found
 
-The Mac uploads were 8 bytes short. Windows sends the firmware image plus an 8-byte trailer and announces the longer length. Without it, the bootloader rejected every Mac upload at the last step with `errNOTDONE`, which is what a short upload looks like. The trailer sits right after the image inside Tobii's own service binary, and tobiifree's extractor drops it.
+The Mac uploads were 8 bytes short. Windows sends the firmware image plus an 8-byte trailer and announces the longer length. Without it, the bootloader rejected every Mac upload at the last step with `errNOTDONE`, which is what a short upload looks like. The trailer sits right after the image inside Tobii's own service binary, and tobiifree's extractor drops it. With the trailer added, the first Mac upload reported on a new tracker worked.
 
 Activation happens once. The firmware survives power loss: after hours unplugged, the tracker came back ready with no new upload.
 
@@ -57,7 +57,15 @@ You need Node 20.15 or newer (for `zlib.crc32`), a tracker in its bootloader (`2
    python3 -I tools/cab-extract.py streams/drivers.cab cab/ platformservice
    ```
 
-3. Extract the firmware image and its header with tobiifree's `assets/extract_firmware.c` (any C compiler will build it). For this installer the image is 1,228,436 bytes.
+3. Copy the 24-byte header and the 1,228,436-byte firmware image out of `platformservice`. For this installer the header starts at byte 18,393,472 (`0x118a980`):
+
+   ```bash
+   mkdir -p fw
+   tail -c +18393473 cab/platformservice | head -c 24 > fw/et5-header.bin
+   tail -c +18393497 cab/platformservice | head -c 1228436 > fw/et5-blob.bin
+   ```
+
+   tobiifree's `assets/extract_firmware.c` can write smaller pieces that `check` rejects with "blob doesn't start with the caar magic". If you see that, use the commands above. The next step checks the image against its checksum, so a wrong copy won't get as far as the tracker.
 
 4. Copy the trailer and check the image against its header:
 
@@ -75,7 +83,7 @@ You need Node 20.15 or newer (for `zlib.crc32`), a tracker in its bootloader (`2
    node tools/et5-flash.mjs flash fw/et5-blob.bin fw/et5-header.bin fw/et5-trailer.bin
    ```
 
-If it works, the tracker drops off the bus and comes back as `2104:0313`. Every failed attempt so far left the tracker sitting in its bootloader, unharmed. That's not a promise. Flash at your own risk.
+If it works, the tracker drops off the bus and comes back as `2104:0313`. Every failed attempt left the tracker sitting in its bootloader, unharmed. That's not a promise. Flash at your own risk.
 
 ## Reading gaze
 
@@ -91,4 +99,4 @@ Once the tracker shows up as `2104:0313`, any driver in the survey can read it. 
 
 ## Credits
 
-[Aetherall/tobiifree](https://github.com/Aetherall/tobiifree) for the firmware extractor, the original flasher and the SDK all this leans on. [Skyggedans/tobii-linux](https://github.com/Skyggedans/tobii-linux) for the protocol documentation. [USBPcap](https://desowin.org/usbpcap/) and Wireshark for the capture.
+[Aetherall/tobiifree](https://github.com/Aetherall/tobiifree) for the firmware extractor, the original flasher and the SDK all this leans on. [Skyggedans/tobii-linux](https://github.com/Skyggedans/tobii-linux) for the protocol documentation. [USBPcap](https://desowin.org/usbpcap/) and Wireshark for the capture. [maschwenk](https://github.com/maschwenk) for testing the activation from a Mac and finding the firmware's offset.
